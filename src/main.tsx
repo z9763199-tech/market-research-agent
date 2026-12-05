@@ -1,55 +1,136 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Globe2, LayoutDashboard, LogOut, Menu, MessageCircle, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Trash2, TrendingUp, Upload, X } from 'lucide-react'
+import { researchReport, type ResearchSource } from './research'
 
-
-type Source = { id: string; title: string; url: string; notes: string }
-type Report = { id: string; title: string; market: string; goal: string; updated: string; sources: Source[]; generated: boolean }
-type User = { email: string }
-const storeKey = 'marketlens-v1'
-const seed: Report[] = [
-  { id: 'demo-1', title: '宠物智能喂食器', market: '美国', goal: '评估电商进入机会', updated: '今天', sources: [], generated: true },
-  { id: 'demo-2', title: '便携式咖啡机', market: '全球', goal: '竞品与定价分析', updated: '昨天', sources: [], generated: false },
-]
-const blankReport = (): Report => ({ id: crypto.randomUUID(), title: '', market: '全球', goal: '', updated: '刚刚', sources: [], generated: false })
-const demoMarkdown = (r: Report) => `# 市场调研报告：${r.title || '未命名主题'}\n\n> 演示草稿：此报告由你提供的资料整理生成，不代表实时市场数据。请核验所有结论。\n\n## 调研范围\n- 目标市场：${r.market}\n- 调研目标：${r.goal || '待补充'}\n- 资料数量：${r.sources.length}\n\n## 市场机会\n结合已提供资料，梳理目标客户需求、使用场景与市场空白。当前资料不足以确认市场规模和增长率，请补充可信来源后再下结论。\n\n## 竞争格局\n对比竞品定位、功能、价格和渠道。建议至少收集 3 个直接竞品及 1 个替代方案。\n\n## 风险与待验证假设\n- 市场规模、增长趋势：待验证\n- 用户愿付价格：建议通过访谈或落地页测试\n- 获客渠道成本：建议小规模试投验证\n- 竞争壁垒与合规要求：按目标国家核验\n\n## 来源\n${r.sources.length ? r.sources.map((s, i) => `${i + 1}. [${s.title || '未命名来源'}](${s.url || '#'})\n   ${s.notes}`).join('\n') : '尚未添加来源。请添加资料后再生成有依据的报告。'}\n`
-
-function App() {
-  const [user, setUser] = useState<User | null>(() => { try { return JSON.parse(localStorage.getItem('marketlens-user') || 'null') } catch { return null } })
-  const [reports, setReports] = useState<Report[]>(() => { try { return JSON.parse(localStorage.getItem(storeKey) || 'null') || seed } catch { return seed } })
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const [page, setPage] = useState<'home' | 'workspace'>('home')
-  const [query, setQuery] = useState('')
-  const [mobileMenu, setMobileMenu] = useState(false)
-  const [toast, setToast] = useState('')
-  const [question, setQuestion] = useState('')
-  const [answers, setAnswers] = useState<string[]>([])
-  const [authEmail, setAuthEmail] = useState('')
-  const [authPassword, setAuthPassword] = useState('')
-
-  useEffect(() => { localStorage.setItem(storeKey, JSON.stringify(reports)) }, [reports])
-  useEffect(() => { if (user) localStorage.setItem('marketlens-user', JSON.stringify(user)); else localStorage.removeItem('marketlens-user') }, [user])
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t) }, [toast])
-
-  const active = reports.find(r => r.id === activeId) || null
-  const filtered = useMemo(() => reports.filter(r => `${r.title} ${r.market} ${r.goal}`.toLowerCase().includes(query.toLowerCase())), [reports, query])
-  const updateActive = (patch: Partial<Report>) => { if (!active) return; setReports(prev => prev.map(r => r.id === active.id ? { ...r, ...patch, updated: '刚刚' } : r)) }
-  const startReport = () => { const r = blankReport(); setReports(prev => [r, ...prev]); setActiveId(r.id); setPage('workspace'); setAnswers([]) }
-  const openReport = (r: Report) => { setActiveId(r.id); setPage('workspace'); setMobileMenu(false); setAnswers([]) }
-  const addSource = () => updateActive({ sources: [...(active?.sources || []), { id: crypto.randomUUID(), title: '', url: '', notes: '' }] })
-  const editSource = (id: string, patch: Partial<Source>) => updateActive({ sources: active!.sources.map(s => s.id === id ? { ...s, ...patch } : s) })
-  const removeSource = (id: string) => updateActive({ sources: active!.sources.filter(s => s.id !== id) })
-  const exportMarkdown = () => { if (!active) return; const blob = new Blob([demoMarkdown(active)], { type: 'text/markdown;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${(active.title || 'market-research').replace(/[\\/:*?"<>|]/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); setToast('Markdown 报告已导出') }
-  const sendQuestion = (e: React.FormEvent) => { e.preventDefault(); if (!question.trim()) return; setAnswers(prev => [...prev, `问题：${question.trim()}\n\n这是演示模式的占位回复。请结合已添加资料判断；目前网页原型不会调用 AI，也不会联网检索。你可以把问题加入调研目标，或补充相关来源后再导出报告。`]); setQuestion('') }
-  const doLogin = (e: React.FormEvent) => { e.preventDefault(); if (!authEmail.includes('@') || authPassword.length < 4) { setToast('请输入有效邮箱和至少 4 位密码'); return } setUser({ email: authEmail }); setToast('演示登录成功：账户仅保存在当前浏览器') }
-
-  if (!user) return <div className="auth-wrap"><div className="auth-card"><div className="brand"><div className="brand-mark"><Sparkles size={21}/></div><div><b>MarketLens</b><span>市场调研工作台</span></div></div><div className="auth-copy"><div className="eyebrow">AI RESEARCH WORKSPACE</div><h1>把市场问题，<br/><em>变成清晰决策。</em></h1><p>整理资料、对比竞品、梳理机会。用一份结构清晰的调研报告，开始验证你的想法。</p></div><form className="auth-form" onSubmit={doLogin}><label>邮箱地址<input type="email" placeholder="you@example.com" value={authEmail} onChange={e => setAuthEmail(e.target.value)} required /></label><label>密码<input type="password" placeholder="至少 4 位（仅演示）" value={authPassword} onChange={e => setAuthPassword(e.target.value)} required /></label><button className="primary full" type="submit">进入工作台 <ArrowRight size={17}/></button><div className="auth-note"><ShieldCheck size={15}/> 演示登录，不会创建真实账户</div></form><div className="auth-bottom">适配手机 · 资料保存在本机浏览器</div></div><div className="auth-art"><div className="art-orbit orbit-a"/><div className="art-orbit orbit-b"/><div className="art-card"><div className="art-card-head"><span>机会指数</span><TrendingUp size={18}/></div><strong>值得探索</strong><div className="bars"><i/><i/><i/><i/><i/><i/><i/></div><small>来自可核验的市场信号</small></div><div className="floating f1"><Globe2 size={17}/> 全球视野</div><div className="floating f2"><FileText size={17}/> 来源可追溯</div><div className="auth-art-caption">从可靠信息，到更好的市场判断。</div></div>{toast && <div className="toast">{toast}</div>}</div>
-
-  return <div className="app-shell"><aside className={`sidebar ${mobileMenu ? 'show' : ''}`}><button className="brand side-brand" onClick={() => { setPage('home'); setMobileMenu(false) }}><div className="brand-mark"><Sparkles size={19}/></div><div><b>MarketLens</b><span>RESEARCH STUDIO</span></div></button><div className="side-label">工作空间</div><button className={`nav-item ${page === 'home' ? 'selected' : ''}`} onClick={() => { setPage('home'); setMobileMenu(false) }}><LayoutDashboard size={18}/> 总览</button><button className="nav-item" onClick={startReport}><Plus size={18}/> 新建调研</button><div className="side-label recent-label">最近调研 <button onClick={startReport} aria-label="新建调研"><Plus size={15}/></button></div><div className="recent-list">{reports.slice(0, 5).map(r => <button key={r.id} className={`recent-item ${activeId === r.id && page === 'workspace' ? 'selected' : ''}`} onClick={() => openReport(r)}><FileText size={15}/><span>{r.title || '未命名调研'}</span></button>)}</div><div className="sidebar-bottom"><div className="plan-card"><div className="plan-icon"><BookOpen size={17}/></div><b>研究空间</b><p>资料与报告仅保存在本机浏览器。</p><span>演示版 · 本地存储</span></div><button className="nav-item" onClick={() => setToast('设置功能尚未接入')}><Settings2 size={17}/> 设置</button><button className="profile" onClick={() => { setUser(null); setPage('home') }}><div className="avatar">{user.email[0].toUpperCase()}</div><span><b>{user.email}</b><small>演示账户 · 退出登录</small></span><LogOut size={16}/></button></div></aside>
-  {mobileMenu && <button className="scrim" onClick={() => setMobileMenu(false)} aria-label="关闭菜单"/>}
-  <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={() => setMobileMenu(true)} aria-label="打开菜单"><Menu size={21}/></button><div className="breadcrumbs"><span>工作空间</span><ChevronDown size={14}/><b>{page === 'home' ? '总览' : active?.title || '新建调研'}</b></div><div className="top-actions"><span className="local-badge"><span/> 本地演示</span><button className="help-btn" onClick={() => setToast('提示：添加来源后可生成报告并导出 Markdown。')} aria-label="帮助"><CircleHelp size={18}/></button><div className="avatar small-avatar">{user.email[0].toUpperCase()}</div></div></header>
-  {page === 'home' ? <div className="page-content"><div className="welcome-row"><div><div className="eyebrow">MARKET RESEARCH, MADE CLEAR</div><h1>早上好，研究者 <span>✦</span></h1><p>从一个问题开始，整理信息，发现市场机会。</p></div><button className="primary new-button" onClick={startReport}><Plus size={18}/> 新建调研</button></div><section className="hero-banner"><div className="hero-copy"><span className="hero-tag"><Sparkles size={14}/> 从问题到洞察</span><h2>你想了解哪个市场？</h2><p>写下产品或行业，手动收集资料，构建有来源依据的调研报告。</p><button className="hero-cta" onClick={startReport}>开始一次调研 <ArrowRight size={16}/></button></div><div className="hero-graphic"><div className="graphic-ring ring-one"/><div className="graphic-ring ring-two"/><div className="graphic-core"><Search size={25}/></div><div className="graphic-chip chip-one"><TrendingUp size={15}/> 趋势</div><div className="graphic-chip chip-two"><FileText size={15}/> 竞品</div><div className="graphic-chip chip-three"><Globe2 size={15}/> 市场</div></div></section><div className="section-heading"><div><h2>你的调研</h2><p>本机保存的项目与草稿</p></div><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索调研..."/></div></div>{filtered.length ? <div className="report-grid">{filtered.map((r, i) => <article className="report-card" key={r.id}><div className="report-card-top"><div className={`report-icon icon-${i % 3}`}><FileText size={19}/></div><button className="more-btn" aria-label="删除调研" onClick={() => { if (confirm(`删除「${r.title || '未命名调研'}」？`)) { setReports(prev => prev.filter(x => x.id !== r.id)); if (activeId === r.id) setPage('home') } }}><Trash2 size={16}/></button></div><h3>{r.title || '未命名调研'}</h3><p className="report-goal">{r.goal || '尚未填写调研目标'}</p><div className="report-meta"><span><Globe2 size={14}/>{r.market}</span><span><FileText size={14}/>{r.sources.length} 个来源</span></div><div className="card-footer"><span className={`status ${r.generated ? 'ready' : ''}`}><i/>{r.generated ? '已整理' : '草稿'}</span><span>{r.updated}</span><button onClick={() => openReport(r)}>打开 <ArrowRight size={14}/></button></div></article>)}</div> : <div className="empty-state"><div><Search size={24}/></div><h3>没有找到调研</h3><p>试试其他关键词，或创建一份新调研。</p><button className="secondary" onClick={startReport}><Plus size={16}/> 新建调研</button></div>}<div className="home-footnote"><ShieldCheck size={15}/> 原型不会联网或调用 AI。结论请以你添加的资料为准。</div></div> : active && <div className="workspace-content"><div className="workspace-head"><button className="back-link" onClick={() => setPage('home')}><ArrowLeft size={16}/> 返回总览</button><div className="workspace-title-row"><div><div className="eyebrow">RESEARCH PROJECT</div><h1>{active.title || '新建市场调研'}</h1><p>补充研究范围和来源，整理你的市场判断。</p></div><button className="secondary export-btn" onClick={exportMarkdown}><ArrowDownToLine size={17}/> 导出 Markdown</button></div></div><div className="workspace-grid"><div className="workspace-main"><section className="panel"><div className="panel-heading"><div className="panel-icon"><Settings2 size={18}/></div><div><h2>调研范围</h2><p>明确要研究的问题与目标市场</p></div></div><div className="form-grid"><label className="field wide">产品或行业<input value={active.title} onChange={e => updateActive({ title: e.target.value })} placeholder="例如：宠物智能喂食器"/></label><label className="field">目标国家 / 地区<select value={active.market} onChange={e => updateActive({ market: e.target.value })}><option>全球</option><option>美国</option><option>中国</option><option>英国</option><option>加拿大</option><option>澳大利亚</option><option>日本</option><option>德国</option><option>其他 / 自定义</option></select></label><label className="field">调研目标<input value={active.goal} onChange={e => updateActive({ goal: e.target.value })} placeholder="例如：评估进入市场机会"/></label></div></section><section className="panel sources-panel"><div className="panel-heading source-heading"><div className="panel-icon"><BookOpen size={18}/></div><div><h2>研究资料 <span className="count-pill">{active.sources.length}</span></h2><p>手动添加资料链接、摘要或访谈记录</p></div><button className="secondary add-source" onClick={addSource}><Plus size={16}/> 添加资料</button></div>{active.sources.length === 0 ? <div className="source-empty"><div className="upload-icon"><Upload size={20}/></div><b>还没有添加资料</b><p>添加公开报告、竞品页面或用户访谈记录。<br/>智能体原型不会自动联网抓取。</p><button className="secondary" onClick={addSource}><Plus size={16}/> 添加第一条资料</button></div> : <div className="source-list">{active.sources.map((s, i) => <div className="source-item" key={s.id}><div className="source-number">{String(i + 1).padStart(2, '0')}</div><div className="source-fields"><input className="source-title" placeholder="资料标题" value={s.title} onChange={e => editSource(s.id, { title: e.target.value })}/><input placeholder="来源链接（可选）" value={s.url} onChange={e => editSource(s.id, { url: e.target.value })}/><textarea placeholder="摘录关键数据、摘要或访谈内容" value={s.notes} onChange={e => editSource(s.id, { notes: e.target.value })} rows={2}/></div><button className="delete-source" onClick={() => removeSource(s.id)} aria-label="删除资料"><X size={17}/></button></div>)}</div>}</section><section className="panel report-panel"><div className="panel-heading"><div className="panel-icon purple"><Sparkles size={18}/></div><div><h2>报告草稿</h2><p>结构化整理，明确事实与待验证假设</p></div><button className="secondary add-source" onClick={() => { updateActive({ generated: true }); setToast('报告草稿已更新，可导出 Markdown') }}>整理草稿 <Sparkles size={15}/></button></div><div className="draft-preview"><div className="draft-label"><span><FileText size={15}/> 市场调研报告</span><span className="draft-status"><i/> {active.generated ? '已整理' : '待整理'}</span></div><h3>{active.title || '你的调研主题'}</h3><p>该原型不会调用 AI 或联网检索。请将来源资料添加到上方，草稿会明确标识待验证内容，避免把未经核实的信息当作事实。</p><div className="draft-sections"><span>市场机会</span><span>竞争格局</span><span>风险假设</span></div><button className="text-button" onClick={exportMarkdown}>查看并导出完整草稿 <ArrowRight size={15}/></button></div></section></div><aside className="workspace-side"><section className="side-tip"><div className="tip-icon"><Sparkles size={17}/></div><h3>调研小贴士</h3><p>优先使用官方统计、上市公司财报、行业协会和产品定价页。记录数据年份，并区分事实与估算。</p><div className="tip-divider"/><div className="tip-check"><Check size={15}/> 数据注明年份</div><div className="tip-check"><Check size={15}/> 结论对应来源</div><div className="tip-check"><Check size={15}/> 不确定性标记清楚</div></section><section className="side-tip confidence"><div className="tip-icon"><ShieldCheck size={17}/></div><h3>证据概览</h3><div className="evidence-row"><span>已添加来源</span><b>{active.sources.length}</b></div><div className="evidence-row"><span>报告状态</span><b>{active.generated ? '草稿已整理' : '待整理'}</b></div><p className="caution">资料仅保存在当前浏览器；清除浏览器数据可能导致丢失。</p></section><section className="side-tip ask-card"><div className="tip-icon"><MessageCircle size={17}/></div><h3>继续追问</h3><p>在此记录你要进一步验证的问题。</p><form className="ask-form" onSubmit={sendQuestion}><input value={question} onChange={e => setQuestion(e.target.value)} placeholder="例如：主要竞品有哪些？"/><button type="submit" aria-label="发送问题"><Send size={16}/></button></form>{answers.map((a, i) => <div key={i} className="answer-box">{a}</div>)}</section></aside></div><footer className="workspace-footer"><span><ShieldCheck size={14}/> 本地演示模式 · 不会联网或调用 AI</span><button onClick={exportMarkdown}><ArrowDownToLine size={15}/> 导出报告</button></footer></div>}
-  </main>{toast && <div className="toast"><Check size={16}/>{toast}</div>}</div>
+type Report = {
+  id: string
+  title: string
+  market: string
+  goal: string
+  markdown: string
+  sources: ResearchSource[]
+  updatedAt: string
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)
+const STORAGE_KEY = 'marketlens-reports-v2'
+const blankForm = { title: '', market: '全球', goal: '' }
+
+function readReports(): Report[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+    return Array.isArray(parsed) ? parsed as Report[] : []
+  } catch {
+    return []
+  }
+}
+
+function App() {
+  const [reports, setReports] = useState<Report[]>(readReports)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [form, setForm] = useState(blankForm)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(reports)) } catch {
+      setError('浏览器本地存储空间不足，请先导出重要报告。')
+    }
+  }, [reports])
+
+  const selected = reports.find((report) => report.id === selectedId) || null
+  const filtered = useMemo(() => reports.filter((report) =>
+    `${report.title} ${report.market} ${report.goal}`.toLowerCase().includes(query.toLowerCase()),
+  ), [reports, query])
+
+  async function generate(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const title = form.title.trim()
+    if (!title) { setError('请先填写研究主题。'); return }
+
+    setBusy(true)
+    setError('')
+    setNotice('正在联网搜索资料并生成报告，通常需要几十秒……')
+    try {
+      const result = await researchReport({ title, market: form.market, goal: form.goal.trim() })
+      const report: Report = {
+        id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        title,
+        market: form.market,
+        goal: form.goal.trim(),
+        markdown: result.report,
+        sources: result.sources,
+        updatedAt: new Date(result.generatedAt || Date.now()).toLocaleString(),
+      }
+      setReports((current) => [report, ...current])
+      setSelectedId(report.id)
+      setNotice('调研报告已生成并保存到此浏览器。')
+    } catch (cause) {
+      setNotice('')
+      setError(cause instanceof Error ? cause.message : '调研失败，请稍后重试。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function download(report: Report) {
+    const sourceList = report.sources.map((source, index) => `${index + 1}. ${source.title}\n   ${source.url}`).join('\n')
+    const markdown = `# 市场调研报告：${report.title}\n\n- 目标市场：${report.market}\n- 研究目标：${report.goal || '概览'}\n- 生成时间：${report.updatedAt}\n\n${report.markdown}\n\n## 搜索来源\n\n${sourceList}\n`
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `${report.title.replace(/[\\/:*?"<>|]/g, '-') || 'market-research'}.md`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function removeReport(id: string) {
+    setReports((current) => current.filter((report) => report.id !== id))
+    if (selectedId === id) setSelectedId(null)
+  }
+
+  const page: React.CSSProperties = { minHeight: '100vh', background: '#f5f7fb', color: '#172033', fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' }
+  const button: React.CSSProperties = { border: 0, borderRadius: 10, padding: '11px 16px', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' }
+  const card: React.CSSProperties = { background: '#fff', border: '1px solid #e3e8f0', borderRadius: 16, padding: 22, boxShadow: '0 4px 18px rgba(20,40,80,.04)' }
+  const field: React.CSSProperties = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 7, border: '1px solid #d5dce7', borderRadius: 9, padding: '11px 12px', font: 'inherit', color: '#172033', background: '#fff' }
+
+  return <div style={page}>
+    <header style={{ background: '#fff', borderBottom: '1px solid #e5e9f0', padding: '15px 5vw', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+      <div><div style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-.03em' }}>✦ MarketLens</div><div style={{ color: '#697586', fontSize: 12, marginTop: 3 }}>市场调研工作台</div></div>
+      <span style={{ color: '#16834a', fontSize: 13, fontWeight: 650 }}>● 联网调研 API</span>
+    </header>
+    <main style={{ maxWidth: 1180, margin: '0 auto', padding: '32px 20px 60px' }}>
+      <div style={{ marginBottom: 24 }}><div style={{ color: '#2563eb', fontSize: 12, fontWeight: 800, letterSpacing: '.12em' }}>MARKET RESEARCH, MADE CLEAR</div><h1 style={{ fontSize: 30, margin: '8px 0' }}>把研究主题变成有来源的报告</h1><p style={{ margin: 0, color: '#697586' }}>服务端会搜索公开资料并生成中文草稿。请核验来源与关键数据；报告保存在当前浏览器。</p></div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 360px) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
+        <section style={card}>
+          <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>新建市场调研</h2>
+          <form onSubmit={generate}>
+            <label style={{ display: 'block', marginBottom: 15, fontWeight: 650 }}>研究主题<input style={field} maxLength={160} required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="例如：美国宠物智能喂食器" /></label>
+            <label style={{ display: 'block', marginBottom: 15, fontWeight: 650 }}>目标市场<select style={field} value={form.market} onChange={(e) => setForm({ ...form, market: e.target.value })}><option>全球</option><option>美国</option><option>中国</option><option>日本</option><option>欧洲</option><option>东南亚</option><option>其他</option></select></label>
+            <label style={{ display: 'block', marginBottom: 17, fontWeight: 650 }}>研究目标<textarea style={{ ...field, minHeight: 92, resize: 'vertical' }} maxLength={500} value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="例如：分析市场机会、主要竞品与定价" /></label>
+            <button type="submit" disabled={busy} style={{ ...button, width: '100%', opacity: busy ? .65 : 1, cursor: busy ? 'wait' : 'pointer' }}>{busy ? '正在调研…' : '✦ 开始联网调研'}</button>
+          </form>
+          {notice && <p role="status" style={{ color: '#28734a', fontSize: 13, lineHeight: 1.5, marginBottom: 0 }}>{notice}</p>}
+          {error && <p role="alert" style={{ background: '#fff1f0', color: '#a52620', borderRadius: 8, padding: 11, fontSize: 13, lineHeight: 1.5 }}>{error}</p>}
+          <p style={{ color: '#768195', fontSize: 12, lineHeight: 1.6, marginBottom: 0 }}>提示：生成需要 Render 服务端已设置 Tavily 和 OpenAI 密钥。不要将密钥放在网页或仓库中。</p>
+        </section>
+        <section style={{ ...card, minHeight: 420 }}>
+          {selected ? <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}><div><div style={{ color: '#2563eb', fontSize: 12, fontWeight: 750 }}>研究报告 · {selected.market}</div><h2 style={{ margin: '6px 0', fontSize: 23 }}>{selected.title}</h2><div style={{ color: '#697586', fontSize: 13 }}>{selected.goal || '市场概览'} · {selected.updatedAt}</div></div><button style={{ ...button, background: '#eef3ff', color: '#2454b8' }} onClick={() => download(selected)}>下载 Markdown</button></div>
+            <article style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, marginTop: 24, overflowWrap: 'anywhere' }}>{selected.markdown}</article>
+            <h3 style={{ margin: '28px 0 12px', borderTop: '1px solid #e6eaf0', paddingTop: 20 }}>搜索来源（{selected.sources.length}）</h3>
+            <ol style={{ paddingLeft: 22 }}>{selected.sources.map((source) => <li key={source.id} style={{ marginBottom: 14 }}><a href={source.url} target="_blank" rel="noreferrer" style={{ color: '#245fc5', fontWeight: 650 }}>{source.title || source.url}</a>{source.notes && <div style={{ color: '#657184', fontSize: 13, lineHeight: 1.6, marginTop: 4 }}>{source.notes}</div>}</li>)}</ol>
+          </> : <div style={{ textAlign: 'center', padding: '85px 15px', color: '#748094' }}><div style={{ fontSize: 38 }}>⌕</div><h2 style={{ color: '#273246' }}>报告会显示在这里</h2><p>填写左侧主题并开始联网调研。</p></div>}
+        </section>
+      </div>
+      <section style={{ ...card, marginTop: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><h2 style={{ margin: 0, fontSize: 18 }}>本机报告记录 <span style={{ color: '#8993a3', fontSize: 14, fontWeight: 500 }}>({reports.length})</span></h2><input aria-label="搜索报告" style={{ ...field, width: 250, marginTop: 0 }} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索主题或目标…" /></div>
+        {filtered.length ? <div style={{ marginTop: 12 }}>{filtered.map((report) => <div key={report.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '13px 0', borderTop: '1px solid #edf0f4' }}><button onClick={() => setSelectedId(report.id)} style={{ border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer', color: '#1e2b40', flex: 1 }}><strong>{report.title}</strong><span style={{ display: 'block', color: '#7b8595', fontSize: 12, marginTop: 4 }}>{report.market} · {report.sources.length} 个来源 · {report.updatedAt}</span></button><button onClick={() => download(report)} style={{ border: '1px solid #dbe2ec', borderRadius: 8, padding: '7px 10px', background: '#fff', cursor: 'pointer' }}>导出</button><button onClick={() => removeReport(report.id)} aria-label={`删除${report.title}`} style={{ border: 0, color: '#a33', background: 'transparent', cursor: 'pointer' }}>删除</button></div>)}</div> : <p style={{ color: '#7b8595', marginBottom: 0 }}>{reports.length ? '没有匹配的报告。' : '还没有已生成的报告。'}</p>}
+      </section>
+      <p style={{ textAlign: 'center', color: '#8993a3', fontSize: 12, marginTop: 20 }}>AI 生成内容仅供研究参考；搜索结果可能不完整，请核验原始来源。</p>
+    </main>
+  </div>
+}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
