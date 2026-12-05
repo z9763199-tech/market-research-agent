@@ -10,6 +10,7 @@ export type ResearchResult = {
   report: string
   sources: ResearchSource[]
   generatedAt: string
+  searchStats?: { queries: number; sources: number }
 }
 
 export type ResearchInput = {
@@ -20,7 +21,21 @@ export type ResearchInput = {
   timeRange: string
   depth: string
   goal: string
+  platforms: string[]
 }
+
+export const salesPlatforms = [
+  'Amazon',
+  'Facebook',
+  'Instagram',
+  'Shopify / Google 独立站',
+  'AliExpress',
+  'eBay',
+  'Etsy',
+  'Walmart Marketplace',
+  'TikTok Shop',
+  'Alibaba.com 国际站',
+] as const
 
 const apiBase = 'https://market-research-agent-lbs5.onrender.com'
 
