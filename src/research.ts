@@ -12,7 +12,7 @@ export type ResearchResult = {
   generatedAt: string
 }
 
-const apiBase = (import.meta.env.VITE_RESEARCH_API_URL || 'https://market-research-agent-lbs5.onrender.com').replace(/\/$/, '')
+const apiBase = 'https://market-research-agent-lbs5.onrender.com'
 
 /** Calls the server-side research endpoint. API credentials remain on Render. */
 export async function researchReport(input: { title: string; market: string; goal: string }): Promise<ResearchResult> {
