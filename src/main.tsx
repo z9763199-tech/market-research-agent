@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Globe2, LayoutDashboard, LogOut, Menu, MessageCircle, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Trash2, TrendingUp, Upload, X } from 'lucide-react'
-import './styles.css'
+
 
 type Source = { id: string; title: string; url: string; notes: string }
 type Report = { id: string; title: string; market: string; goal: string; updated: string; sources: Source[]; generated: boolean }
