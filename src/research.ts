@@ -12,10 +12,20 @@ export type ResearchResult = {
   generatedAt: string
 }
 
+export type ResearchInput = {
+  title: string
+  market: string
+  industry: string
+  budget: string
+  timeRange: string
+  depth: string
+  goal: string
+}
+
 const apiBase = 'https://market-research-agent-lbs5.onrender.com'
 
 /** Calls the server-side research endpoint. API credentials remain on Render. */
-export async function researchReport(input: { title: string; market: string; goal: string }): Promise<ResearchResult> {
+export async function researchReport(input: ResearchInput): Promise<ResearchResult> {
   const response = await fetch(`${apiBase}/api/research`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
