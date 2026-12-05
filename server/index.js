@@ -43,7 +43,7 @@ const systemPrompt = `你是一名专业的全球商业市场研究专家、国�
 研究深度：{{DEPTH}}
 具体研究目标：{{GOAL}}
 
-只根据下面提供的联网搜索结果撰写中文研究报告。搜索结果数量有限，不能声称已穷尽全部资料或完成未执行的调查。国家字段为空或为“全球”时，先分析全球市场，再依据证据推荐需后续核实的国家；指定一个或多个国家时，全球宏观分析之外，须为每个国家分别分析，不能混在一起。国家不限于任何洲际分类。
+只根据下面提供的本次多主题联网搜索结果撰写中文研究报告。搜索结果来自公开网页索引，不代表穷尽整个互联网；不得声称已完成全网覆盖或核验未实际检索的资料。国家字段为空或为“全球”时，先分析全球市场，再依据证据推荐需后续核实的国家；指定一个或多个国家时，全球宏观分析之外，须为每个国家分别分析，不能混在一起。国家不限于任何洲际分类。
 
 按研究深度调整篇幅：快速调查侧重初筛；深度调查覆盖需求、消费者、竞争、生产供应链、贸易和盈利；全产业链调查应覆盖原料、零部件、OEM/ODM、制造工艺、上下游、贸易及投资布局。缺乏证据的章节明确标注缺口，不能假装调研完毕。
 
@@ -56,7 +56,7 @@ const systemPrompt = `你是一名专业的全球商业市场研究专家、国�
 6. 全球与目标国家比较：需求、增长、竞争、购买力、价格、生产、采购、进口依赖、渠道、贸易风险和进入难度；明确推荐销售/生产/采购/仓储/代理所在地，不能混为一谈。
 7. 成本与盈利模型：列BOM和成本组成（材料、部件、加工、人工、模具、品质、包装、仓储、物流、关税、平台、营销、售后）。没有实际报价时只能建立清楚标注的假设情景，不得伪装实际成本。必要时给低价/主流/差异化情景，并正确区分毛利、贡献利润、净利、ROI；列公式与待验证变量。
 8. 商业机会与风险：终端销售、新品/升级、配件、原料/部件、OEM/ODM、加工、供应链整合、批发代理、售后维修、回收再制造、国家布局等；评估客户、需求证据、进入门槛、资金/技术要求、盈利逻辑、风险和商业可行性。
-9. 暂定商业评分（满分100）：需求20、购买��愿15、盈利20、竞争10、增长10、渠道10、供应链10、进入可行性5。逐项说明依据和可信度；证据不足标暂定，不强行评分。给出可执行的下一步验证计划。
+9. 暂定商业评分（满分100）：需求20、购买意愿15、盈利20、竞争10、增长10、渠道10、供应链10、进入可行性5。逐项说明依据和可信度；证据不足标暂定，不强行评分。给出可执行的下一步验证计划。
 10. 数据来源与审计：为每条关键事实紧跟原始链接、机构/发布方、年份/时间、统计口径、来源等级（A政府/国际组织；B协会/年报/学术/研究机构；C企业/平台/报价；D社交反馈）。重要数据尽可能双源交叉验证并解释差异；明确估算/预测/推断、付费或无法访问资料、检索限制及待核实事项。
 
 优先官方统计、海关、国际组织（World Bank、UN Comtrade、WTO、IMF、OECD）、各国统计机构、政府法规、上市公司年报、行业协会、论文、企业官网和具体产品页。消费者资料可用评论、论坛、视频等，但须标为个体/非代表性意见。只引用本次搜索结果确实提供的链接；不得编造来源或暗示已访问未提供页面。报告应清晰、中文、面向商业决策，并在证据不足处坦诚说明。`
@@ -80,35 +80,56 @@ app.post('/api/research', async (req, res) => {
   }
 
   try {
-    const searchQuery = [title, industry, market, timeRange, goal, '全球市场规模 竞争对手 消费者需求 生产国 供应链 原材料 贸易'].filter(Boolean).join(' ')
-    const searchResponse = await fetch('https://api.tavily.com/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        api_key: process.env.TAVILY_API_KEY,
-        query: searchQuery,
-        search_depth: 'advanced',
-        topic: 'general',
-        max_results: 10,
-        include_answer: false,
-      }),
-      signal: AbortSignal.timeout(30_000),
-    })
-    const searchData = await searchResponse.json().catch(() => ({}))
-    if (!searchResponse.ok) {
-      console.error('Tavily request failed:', searchResponse.status, searchData?.detail || searchData?.error)
-      return res.status(502).json({ error: '联网搜索失败，请检查 Tavily 账号额度和服务端密钥。' })
-    }
+    const baseTerms = [title, industry, market, timeRange].filter(Boolean).join(' ')
+    const searchQueries = [
+      `${baseTerms} 全球市��规模 市场增长 消费需求 主要国家 官方统计 行业报告`,
+      `${baseTerms} 主要品牌 竞争对手 产品价格 消费者评价 购买渠道`,
+      `${baseTerms} 生产国家 制造商 工厂 OEM ODM 原材料 零部件 供应链`,
+      `${baseTerms} 进口 出口 贸易数据 HS编码 关税 认证 政策 政府`,
+      `${baseTerms} 市场机会 细分市场 应用场景 客户痛点 电商 零售 B2B`,
+    ]
+    const searchResponses = await Promise.all(searchQueries.map(async (query) => {
+      try {
+        const response = await fetch('https://api.tavily.com/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            api_key: process.env.TAVILY_API_KEY,
+            query,
+            search_depth: 'advanced',
+            topic: 'general',
+            max_results: 10,
+            include_answer: false,
+          }),
+          signal: AbortSignal.timeout(35_000),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          console.error('Tavily query failed:', response.status, data?.detail || data?.error)
+          return []
+        }
+        return Array.isArray(data.results) ? data.results : []
+      } catch (error) {
+        console.error('Tavily query error:', error)
+        return []
+      }
+    }))
 
-    const sources = (Array.isArray(searchData.results) ? searchData.results : []).map((item, index) => ({
+    const seenUrls = new Set()
+    const sources = searchResponses.flat().filter((item) => {
+      const url = String(item.url || '')
+      if (!(url.startsWith('https://') || url.startsWith('http://')) || seenUrls.has(url)) return false
+      seenUrls.add(url)
+      return true
+    }).slice(0, 50).map((item, index) => ({
       id: String(index + 1),
       title: String(item.title || '未命名来源').slice(0, 300),
       url: String(item.url || ''),
-      notes: String(item.content || '').slice(0, 3000),
+      notes: String(item.content || '').slice(0, 1600),
       score: typeof item.score === 'number' ? item.score : null,
-    })).filter((source) => source.url.startsWith('https://') || source.url.startsWith('http://'))
+    }))
 
-    if (!sources.length) return res.status(502).json({ error: '搜索没有返回可用来源，请换个主题重试。' })
+    if (!sources.length) return res.status(502).json({ error: '多主题联网搜索没有返回可用来源，请检查 Tavily 额度后重试。' })
 
     const sourceContext = sources.map((source, i) => `[${i + 1}] ${source.title}\nURL: ${source.url}\n摘要: ${source.notes}`).join('\n\n')
     const personalizedPrompt = systemPrompt
@@ -130,7 +151,7 @@ app.post('/api/research', async (req, res) => {
         model: process.env.DEEPSEEK_MODEL || process.env.OPENAI_MODEL || 'deepseek-chat',
         messages: [
           { role: 'system', content: personalizedPrompt },
-          { role: 'user', content: `以下是本次实际检索到的资料。请仅以其为事实依据撰写报告，并逐条引用来源编号 [n]；资料不足时明确列出缺口，不要声称已完成未进行的调查。\n\n${sourceContext}` },
+          { role: 'user', content: `以下是本次实际执行的多主题联网搜索返回的资料（去重后共 ${sources.length} 条）。请仅以其为事实依据撰写报告，并逐条引用来源编号 [n]；公开网页索引并非整个互联网，资料不足时明确列出缺口，不要声称已完成全网覆盖或未进行的调查。\n\n${sourceContext}` },
         ],
         max_tokens: 6000,
         temperature: 0.2,
